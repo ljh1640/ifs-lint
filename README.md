@@ -33,6 +33,8 @@ Every finding carries the QNX documentation section that justifies it
 
 ---
 
+![the HTML report: 11 errors, 4 warnings, 1 info, 12 image nodes](docs/report-screenshot.png)
+
 ## What it does
 
 | | |
