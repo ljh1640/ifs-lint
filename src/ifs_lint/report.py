@@ -398,7 +398,7 @@ def render_html(
     boot_html = ""
     if model.boot_commands:
         items = "".join(
-            f"<tr><td class='mono'>{i}</td><td class='mono'>{esc(c.command)}</"
+            f"<tr><td class='mono'>{i}</td><td class='mono'>{esc(c.command)}</td>"
             f"<td class='mono dim'>{esc(c.arguments)}</td></tr>"
             for i, c in enumerate(model.boot_commands, 1)
         )
