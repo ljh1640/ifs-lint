@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python: ["3.9", "3.11", "3.13"]
+        python: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -26,12 +26,12 @@ jobs:
           PYTHONPATH=src python -m ifs_lint compare \
             examples/qemu-aarch64/buildfile examples/broken/buildfile > /dev/null
       - name: SARIF for code scanning
-        if: matrix.python == '3.11'
+        if: matrix.python == '3.12'
         run: |
           PYTHONPATH=src python -m ifs_lint check examples/broken/buildfile \
             --format sarif --out ifs-lint.sarif || true
       - uses: actions/upload-artifact@v4
-        if: matrix.python == '3.11'
+        if: matrix.python == '3.12'
         with:
           name: ifs-lint-sarif
           path: ifs-lint.sarif
