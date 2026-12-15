@@ -15,13 +15,17 @@ you what the image will contain and where it will break, in a second, on any
 host, with no QNX licence and no target hardware.
 
 ```
-$ ifs-lint check images/rpi5.build
-images/rpi5.build
-  ERROR IFSL016 :1  [image=0x80000] does not match IMAGE_LOAD_ADDR = 0x200000 in the Makefile
-  WARN  IFSL012 :88  startup script runs 'ksh', which is not in this image and is not an internal command
-  INFO  IFSL010 :121 /tmp -> /dev/shmem: the target is not a node of this image
-
-1 error(s), 1 warning(s), 1 info — problems
+$ ifs-lint check examples/broken/buildfile
+examples/broken/buildfile
+  ERROR IFSL016 examples/broken/buildfile:1
+        [image=0x80000] does not match IMAGE_LOAD_ADDR = 0x200000 in the Makefile
+  ERROR IFSL018 examples/broken/buildfile:1
+        compress=1 (zlib) cannot be used for a bootable image
+   WARN IFSL012 examples/broken/buildfile:47
+        startup script runs 'ksh', which is not in this image and is not an internal
+        command
+…
+11 error(s), 4 warning(s), 1 info  — problems
 ```
 
 Every finding carries the QNX documentation section that justifies it
