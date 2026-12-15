@@ -1,0 +1,37 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.9", "3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install --upgrade pip
+      - run: pip install pytest
+      - run: PYTHONPATH=src python -m pytest -q
+      - name: Lint the example buildfiles
+        run: |
+          PYTHONPATH=src python -m ifs_lint check examples/qemu-aarch64/buildfile
+          PYTHONPATH=src python -m ifs_lint manifest examples/qemu-aarch64/buildfile > /dev/null
+          PYTHONPATH=src python -m ifs_lint compare \
+            examples/qemu-aarch64/buildfile examples/broken/buildfile > /dev/null
+      - name: SARIF for code scanning
+        if: matrix.python == '3.11'
+        run: |
+          PYTHONPATH=src python -m ifs_lint check examples/broken/buildfile \
+            --format sarif --out ifs-lint.sarif || true
+      - uses: actions/upload-artifact@v4
+        if: matrix.python == '3.11'
+        with:
+          name: ifs-lint-sarif
+          path: ifs-lint.sarif
