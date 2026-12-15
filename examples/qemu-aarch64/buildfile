@@ -1,0 +1,55 @@
+########################################################################
+##  QNX 8.0 bootable aarch64 (QEMU) image - ifs-lint example fixture
+##
+##  This file uses every construct the parser understands, written the
+##  way a QNX BSP writes one.  It is a syntax and model example: it has
+##  not been built with a licensed mkifs on this machine.
+########################################################################
+
+[image=0x1400000]
+[+keeplinked]
+[compress=3]
+[ifs_csa=crc32c]
+
+[virtual=aarch64le,elf -compress] .boot = {
+    startup-qemu-aarch64 -v
+    PATH=/proc/boot:/bin:/usr/bin:/sbin:/usr/sbin LD_LIBRARY_PATH=/proc/boot:/lib:/lib/dll procnto-smp-instr -v
+}
+
+[+script] .script = {
+    display_msg "Starting QNX 8.0 on QEMU"
+
+    ## The process-manager symlink is resolved in procnto, not in the IFS.
+    procmgr_symlink ../../proc/boot/libc.so.6 /usr/lib/libc.so.6
+
+    slogger2
+    pipe
+    devc-pty
+    random
+
+    display_msg "Starting the demo service"
+    [+session pri=10r] ksh &
+}
+
+# --- programs (provided by the QNX SDP install tree) ------------------
+procnto-smp-instr
+startup-qemu-aarch64
+ksh
+slogger2
+pipe
+devc-pty
+random
+libc.so
+libz.so
+
+# --- filesystem layout ------------------------------------------------
+[type=dir] /etc
+[type=dir] /var/log
+[type=link] /bin/sh=/proc/boot/ksh
+[type=link] /tmp=/dev/shmem
+
+[uid=0 gid=0 perms=0644] /etc/issue = issue.txt
+[+optional] /etc/motd = motd.txt
+
+[perms=0755] hello-rt = build/hello-rt
+[filter="gzip -9"] docs/readme.gz = README.md

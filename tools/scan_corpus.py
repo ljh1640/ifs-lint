@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""Run ifs-lint over real QNX 8.0 buildfiles published by QNX.
+
+The repositories are cloned into a temporary directory at run time and are
+never committed here: they carry their own licences, and this tool only needs
+the buildfiles.  Use it to reproduce docs/corpus-report.md.
+
+    python3 tools/scan_corpus.py --out docs/corpus-report.md
+
+Exit status is 0 even when a buildfile has findings: the point is the report.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as _dt
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from typing import Dict, List
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+
+from ifs_lint.checks import CheckOptions, run_checks  # noqa: E402
+from ifs_lint.grammar import parse_file  # noqa: E402
+from ifs_lint.model import build_model  # noqa: E402
+from ifs_lint.report import summarise  # noqa: E402
+
+DEFAULT_REPOS = [
+    "https://github.com/qnx/bsp_raspberrypi-bcm2711-rpi4",
+    "https://github.com/qnx/bsp_raspberrypi-bcm2712-rpi5",
+    "https://github.com/qnx/Workshop",
+    "https://github.com/qnx/QNX-AI-workshop",
+]
+
+
+def clone(url: str, workdir: str) -> str:
+    name = url.rstrip("/").split("/")[-1]
+    target = os.path.join(workdir, name)
+    if not os.path.isdir(target):
+        subprocess.run(
+            ["git", "clone", "--depth", "1", "-q", url, target],
+            check=True,
+        )
+    return target
+
+
+def head_commit(repo: str) -> str:
+    try:
+        return subprocess.run(
+            ["git", "-C", repo, "rev-parse", "--short", "HEAD"],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+    except subprocess.CalledProcessError:  # pragma: no cover
+        return "unknown"
+
+
+def find_buildfiles(root: str) -> List[str]:
+    found = []
+    for dirpath, _dirs, files in os.walk(root):
+        if "/.git" in dirpath:
+            continue
+        for name in files:
+            if name.endswith(".build") or name.endswith(".bld"):
+                found.append(os.path.join(dirpath, name))
+    return sorted(found)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", help="write the markdown report here")
+    parser.add_argument("--json", help="also write machine-readable results here")
+    parser.add_argument("--repo", action="append", default=None,
+                        help="repository URL to scan (repeatable)")
+    parser.add_argument("--keep", help="clone into this directory instead of a temp dir")
+    args = parser.parse_args()
+
+    repos = args.repo or DEFAULT_REPOS
+    workdir = args.keep or tempfile.mkdtemp(prefix="ifs-lint-corpus-")
+    rows: List[Dict[str, object]] = []
+    totals = {"files": 0, "errors": 0, "warnings": 0, "infos": 0, "nodes": 0}
+
+    for url in repos:
+        try:
+            path = clone(url, workdir)
+        except subprocess.CalledProcessError as exc:
+            print(f"skip {url}: {exc}", file=sys.stderr)
+            continue
+        commit = head_commit(path)
+        for buildfile in find_buildfiles(path):
+            document = parse_file(buildfile)
+            model = build_model(
+                document,
+                cwd=os.path.dirname(buildfile),
+                processor="aarch64le",
+                host_fs=False,      # the QNX SDP is not installed here
+            )
+            findings = run_checks(model, CheckOptions(host_fs=False))
+            summary = summarise(findings)
+            totals["files"] += 1
+            totals["errors"] += summary.errors
+            totals["warnings"] += summary.warnings
+            totals["infos"] += summary.infos
+            totals["nodes"] += len(model.nodes)
+            rows.append(
+                {
+                    "repo": url.rstrip("/").split("/")[-1],
+                    "commit": commit,
+                    "buildfile": os.path.relpath(buildfile, path),
+                    "lines": len(document.lines),
+                    "nodes": len(model.nodes),
+                    "bootable": model.bootable,
+                    "errors": summary.errors,
+                    "warnings": summary.warnings,
+                    "infos": summary.infos,
+                    "findings": [f.as_dict() for f in findings],
+                }
+            )
+
+    if args.json:
+        with open(args.json, "w", encoding="utf-8") as handle:
+            json.dump({"totals": totals, "buildfiles": rows}, handle, indent=2)
+
+    if args.out:
+        with open(args.out, "w", encoding="utf-8") as handle:
+            handle.write(render(rows, totals))
+        print(f"wrote {args.out}")
+    else:
+        print(render(rows, totals))
+    return 0
+
+
+def render(rows: List[Dict[str, object]], totals: Dict[str, int]) -> str:
+    today = _dt.date.today().isoformat()
+    out = [
+        "# Corpus report: ifs-lint against published QNX 8.0 buildfiles",
+        "",
+        f"Generated by `tools/scan_corpus.py` on {today}. "
+        "Reproduce with:",
+        "",
+        "```",
+        "python3 tools/scan_corpus.py --out docs/corpus-report.md",
+        "```",
+        "",
+        "Every buildfile below comes from a public QNX repository and is cloned at "
+        "run time; no QNX source is stored in this repository. The QNX SDP is not "
+        "installed on the machine that produced this report, so host files that "
+        "live in the SDP are not on disk: the scan runs with `--no-host-fs`, "
+        "which checks the buildfile structure, the attribute set, the image "
+        "model and the startup script, but not the presence of SDP binaries.",
+        "",
+        "| repository | commit | buildfile | lines | nodes | bootable | errors | warnings | info |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for row in rows:
+        out.append(
+            "| {repo} | `{commit}` | `{buildfile}` | {lines} | {nodes} | {bootable} | "
+            "{errors} | {warnings} | {infos} |".format(
+                **{**row, "bootable": "yes" if row["bootable"] else "no"}
+            )
+        )
+    out.append("")
+    out.append(
+        f"**{totals['files']} buildfiles, {totals['nodes']} image nodes, "
+        f"{totals['errors']} errors, {totals['warnings']} warnings, "
+        f"{totals['infos']} info.**"
+    )
+    out.append("")
+    detail = [row for row in rows if row["findings"]]
+    out.append("## Findings in detail")
+    out.append("")
+    if not detail:
+        out.append("No buildfile produced a finding.")
+    for row in detail:
+        out.append(f"### {row['repo']} — `{row['buildfile']}`")
+        out.append("")
+        for finding in row["findings"]:
+            out.append(
+                f"- **{finding['code']}** ({finding['severity']}, line "
+                f"{finding['line']}): {finding['message']}"
+                + (f" — _{finding['hint']}_" if finding.get("hint") else "")
+            )
+        out.append("")
+    return "\n".join(out) + "\n"
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

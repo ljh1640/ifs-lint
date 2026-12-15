@@ -1,0 +1,2 @@
+[+script] .script = {
+    display_msg "this file never closes its inline block"

@@ -1,0 +1,56 @@
+########################################################################
+##  ifs-lint example fixture: a buildfile with one fault per rule.
+##  Run:  ifs-lint check examples/broken/buildfile --show-reference
+########################################################################
+
+[image=0x80000]
+[compress=1]
+[search=missing-directory]
+
+# 1. IFSL001 - attribute name typo, IFSL003 - bad type value
+[+keeplink] hello
+[type=excec] hello2
+
+# 2. IFSL005 - two bracket groups instead of one
+[uid=0] [gid=0] owned-by-root
+
+# 3. IFSL002 - boolean attribute without '+' or '-'
+[optional] may-be-missing
+
+# 4. IFSL003 - permissions are not an octal or symbolic mode
+[perms=rwxr] weird-perms
+
+# 5. IFSL006 - the same target path twice, without +dupignore
+libc.so
+libc.so
+
+# 6. IFSL011 - a symbolic link with no target
+[type=link] /bin/sh
+
+# 7. IFSL010 - a relative link whose target is not in the image
+[type=link] /opt/data=datadir
+
+# 8. IFSL007 - a project file that is not on disk
+[perms=0755] app = build/app-binary
+
+[virtual=aarch64le,elf] .boot = {
+    startup-qemu-aarch64 -v
+    PATH=/proc/boot procnto-smp-instr -v
+}
+
+[+script] .script = {
+    display_msg "Booting"
+
+    # 9. IFSL012 - the script runs a program that is not in the image
+    slogger2
+
+    # 10. IFSL014 - "prio" is not a script modifier
+    [prio=5] ksh &
+}
+
+########################################################################
+## 11. IFSL016 / IFSL018
+##   [image=0x80000] above disagrees with IMAGE_LOAD_ADDR = 0x200000
+##   in the Makefile next to this file, and compress=1 (zlib) cannot be
+##   used for the bootable image declared by [virtual=].
+########################################################################
