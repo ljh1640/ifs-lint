@@ -192,6 +192,12 @@ matching. See `docs/architecture.md`.
 - The checks that involve the host filesystem are only as complete as the host
   filesystem you give it.
 
+## Tutorial
+
+`docs/tutorial.md` is a 15-minute walkthrough: read an image before building
+it, break a startup script on purpose, get the rule's documentation, point the
+tool at a real BSP, and compare two board revisions.
+
 ## Licence
 
 MIT — see `LICENSE`.
