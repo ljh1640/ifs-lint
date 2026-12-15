@@ -2,6 +2,11 @@
 
 **A linter, image model and boot-time verifier for QNX 8.0 `mkifs` buildfiles.**
 
+[demo video](https://youtu.be/JkyO4Jq-k10) ·
+[HTML report example](https://ljh1640.github.io/ifs-lint/report-example.html) ·
+[tutorial](docs/tutorial.md) ·
+[Devpost project](https://devpost.com/software/ifs-lint)
+
 `mkifs` fails quietly. A typo in an attribute, a path that only exists on the
 build machine, a `[type=link]` whose target was never added, a startup script
 that runs a driver that is not in the image — mkifs builds an image, the board
